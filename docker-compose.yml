@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: viral_video_redis
+    ports:
+      - "6379:6379"
+
+  api:
+    build: .
+    container_name: viral_video_api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./viral_video_machine:/app/viral_video_machine
+      - ./main.py:/app/main.py
+    environment:
+      - ENV_STATE=dev
+    depends_on:
+      - redis
+    command: uvicorn viral_video_machine.api:app --host 0.0.0.0 --port 8000 --reload
+
+  worker:
+    build: .
+    container_name: viral_video_worker
+    volumes:
+      - ./viral_video_machine:/app/viral_video_machine
+    environment:
+      - ENV_STATE=dev
+    depends_on:
+      - redis
+    command: celery -A viral_video_machine.celery_app worker --loglevel=info
+
+  beat:
+    build: .
+    container_name: viral_video_beat
+    volumes:
+      - ./viral_video_machine:/app/viral_video_machine
+    environment:
+      - ENV_STATE=dev
+    depends_on:
+      - redis
+      - worker
+    command: celery -A viral_video_machine.celery_app beat --loglevel=info
